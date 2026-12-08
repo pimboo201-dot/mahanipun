@@ -2,3 +2,8 @@ node_modules/
 android/
 *.keystore
 *.jks
+
+*.apk
+*.aab
+release.keystore
+aligned.apk

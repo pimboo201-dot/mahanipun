@@ -6,5 +6,6 @@
   "inter": "ca-app-pub-7565304410474670/2212820979",
   "pkg": "com.yourname.mahanipun",
   "dev": "तुमचे / संस्थेचे नाव",
-  "mail": "you@example.com"
+  "mail": "you@example.com",
+  "enabled": true
 }

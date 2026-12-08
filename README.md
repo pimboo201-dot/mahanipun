@@ -1,28 +1,45 @@
-# महानिपुण विद्यार्थी स्तर पडताळणी (Capacitor + AdMob)
+# महानिपुण 3.0 — जुने + नवीन अभियान
 
-## APK कसा बनवायचा (GitHub Actions)
-1. GitHub वर नवीन repo बनवा व या फोल्डरमधील सर्व फाईल्स `main` branch वर अपलोड करा.
-2. `capacitor.config.json` मधील `appId` व `admob.config.json` मधील `pkg`, `dev`, `mail` तुमच्या माहितीने बदला (दोन्ही ठिकाणी package नाव सारखेच हवे).
-3. **Actions** टॅबमध्ये "Android Build" चालेल. संपल्यावर **Artifacts → debug-apk** डाउनलोड करून फोनवर इन्स्टॉल करा.
+शिक्षकांसाठी स्वतंत्र offline सहाय्यक ॲप. SCERTM चे अधिकृत ॲप नाही. २०२६–२७ पत्राच्या जोडपत्र १ मधील ९५ स्तर-नोंदी आणि जुन्या प्रश्नसंचांसाठी स्वतंत्र विभाग. इयत्ता ३/४/५ साठी समान स्तर असून विद्यार्थी याद्या स्वतंत्र.
 
-## AdMob (आधी टेस्ट, मग खरे)
-- App ID व Banner ID खरे आहेत; Interstitial व Rewarded साठी Google चे टेस्ट ID आहेत. `"testing": true` ठेवा.
-- AdMob मध्ये ॲप जोडून App ID, Banner ID, Interstitial ID, Rewarded ID घ्या व `admob.config.json` मध्ये टाका, आणि `"testing": false` करा.
-- स्वतःच्या खऱ्या जाहिरातींवर स्वतः क्लिक करू नका (खाते बंद होऊ शकते).
+## १. GitHub वर अपडेट आणि build
 
-## जाहिराती कुठे दिसतात
-- **Interstitial:** निकाल पानावर "पूर्ण" दाबल्यावर; दर दुसऱ्या निकालानंतर व दोन पूर्ण-स्क्रीन जाहिरातींत किमान २ मिनिटे अंतर.
-- **Banner:** खाली, फोनच्या navigation bar च्या वर. फक्त मुख्य, अहवाल, आराखडा, About, प्रायव्हसी पानांवर. परीक्षा, निकाल, बॅकअप व रेटिंग पानांवर लपवलेला (चुकून क्लिक टाळण्यासाठी).
-- **Rewarded:** फक्त निकाल पानावर "📺 जाहिरात पाहा +२ ⭐" बटण दाबल्यावर (वापरकर्त्याच्या संमतीने). जाहिरात आधीच लोड असते.
+1. जुन्या repository चा backup/branch तयार करा. या ZIP मधील **सर्व फाईल्स (hidden `.github` सहित)** repository च्या root मध्ये ठेवा; बाहेरील folder च्या आत folder ठेवू नका. जुनी `www/index.html` आता `www/legacy.html` मध्ये आहे. Root `index.html` browser preview redirect आहे. `www/` ही Android web assets ची canonical directory आहे.
+2. `capacitor.config.json` मधील `appId` आणि `admob.config.json` मधील `pkg` समान असणे आवश्यक. जुने package `com.yourname.mahanipun` तसेच ठेवले आहे. **Play Store वर आधीपासून app असल्यास वास्तविक published package ID आणि त्याच signing/upload key ची खात्री करा. Package बदलल्यास update ऐवजी नवीन app होतो.**
+3. GitHub → Settings → Actions → General मध्ये Actions सक्षम करा. Actions → Android Build → Run workflow (main), किंवा main वर push करा. `debug-apk` artifact मध्ये test APK मिळेल. Android SDK 36, Node 22, Java 21; Capacitor 8 व compatible AdMob 8.5.x. Generated `android/` commit करण्याची आवश्यकता नाही.
+4. Play Console मध्ये आधी upload केलेला सर्वात मोठा versionCode तपासा. `VERSION_CODE_BASE` हा repository variable त्यापेक्षा मोठा ठेवा. default 10000; build code = base + GitHub run number. Existing app update असल्यास बदल आवश्यक असल्याची खात्री करा.
+5. `npm install` पहिल्यांदा चालवून तयार झालेला `package-lock.json` commit करा; नंतर CI `npm ci` वापरेल. या वितरणात network/DNS नसल्याने खरा lockfile उपलब्ध नाही; तो बनावट तयार केलेला नाही.
 
-## Play Store साठी (signed AAB)
-Repo → Settings → Secrets → Actions मध्ये टाका: `KEYSTORE_BASE64` (keystore फाईलचे base64), `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`. मग **release-signed** artifact मध्ये `app-release.aab` मिळेल.
-Keystore बनवा: `keytool -genkeypair -v -keystore release.keystore -alias mahanipun -keyalg RSA -keysize 2048 -validity 10000` आणि `base64 -w0 release.keystore`. Keystore सुरक्षित ठेवा, हरवला तर अपडेट देता येणार नाही.
+## २. Signed release
 
-## प्रायव्हसी पॉलिसी URL
-`docs/privacy.html` मध्ये ईमेल बदला. Repo → Settings → Pages → Branch `main`, folder `/docs`. मिळालेली URL Play Console मध्ये द्या.
+Settings → Secrets and variables → Actions → Secrets:
+- `KEYSTORE_BASE64` (सध्याच्या upload keystore ची base64)
+- `KEYSTORE_PASSWORD`, `KEY_ALIAS`, `KEY_PASSWORD`
 
-## Play Console सूचना
-- Contains ads: **Yes**. Data safety: Advertising ID / device ID जाहिरातींसाठी गोळा होतो असे घोषित करा.
-- Target audience: शिक्षक / प्रौढ. AdMob मध्ये ad content rating "G" व संवेदनशील categories ब्लॉक करा.
-- App icon: `resources/icon.png` (1024×1024) ठेवून `npx @capacitor/assets generate --android` चालवा.
+आधीपासून Play वर app असल्यास नव्या keystore ऐवजी तोच upload key वापरा. Release workflow APK आणि AAB sign व verify करून `release-signed` artifact देतो. APK 16 KB zipalign तपासतो; हे एकटेच native library/ELF 16 KB compatibility सिद्ध करत नाही. Play Console च्या App Bundle Explorer / device चाचणीत तपासा. Signing secrets repository मध्ये टाकू नका.
+
+## ३. AdMob — test आणि live
+
+मूळ app ID, banner, interstitial, rewarded unit ID जसेच्या तसे `admob.config.json` मध्ये आहेत. सर्वांची format/publisher prefix तपासली; AdMob console मधील खरा ad type, association, approval तपासलेला नाही. `testing:true` default. Debug APK साठी नेहमी Google demo IDs. Live release साठीच `testing:false` करा आणि GitHub repository variable `ENABLE_LIVE_ADS=true` द्या. दोन्ही आवश्यक. खऱ्या जाहिरातींवर स्वतः क्लिक करू नका.
+
+- Banner: नवीन पत्र व स्तर स्क्रीन आणि जुन्या About स्क्रीनवरच; पडताळणी, विद्यार्थी नोंद, निकाल, बॅकअप, reports, सुरुवात निवड स्क्रीनवर नाही.
+- Interstitial: जतन केलेल्या निकालातून बाहेर पडल्यावरच; तीन नैसर्गिक breaks आणि किमान ३ मिनिटांचे अंतर. Ad उपलब्ध नसल्यास मूळ काम सुरूच राहते.
+- Rewarded: नवीन विभागात शिक्षकांसाठी ऐच्छिक अतिरिक्त कल्पना. नियमित सराव, प्रश्न, विद्यार्थी निकाल किंवा स्तरासाठी जाहिरात आवश्यक नाही. जुन्या +२ गुण आणि gated worksheet काढले. जुने जतन गुण बदलले नाहीत.
+- UMP: `canRequestAds` सत्य नसल्यास ads load नाही. Privacy पर्याय SDK ने आवश्यक दर्शवल्यास सेटिंग्जमध्ये. Consent errors fail closed. Native callbacks/AdMob fill प्रत्यक्ष Android वर तपासणे आवश्यक.
+- AdMob account मध्ये app package association, 3 unit formats, ad content rating G, audience/child-directed status, privacy messages, app-ads.txt आणि store approval तपासा. शिक्षक/प्रौढांसाठीच वितरण; लहान मुलांना थेट ads दाखवू नयेत. मुलांचा intended audience असल्यास Families policy व ad configuration स्वतंत्र पुनरावलोकन आवश्यक.
+
+## ४. डेटा आणि शैक्षणिक वापर
+
+`nip` हा जुना storage key ठेवला आहे. Same package + same WebView origin + in-place signed update असल्यास जुने स्थानिक data राहू शकतात; uninstall/clear storage करू नका. आधी backup. `maha.2026.v1` नवीन विभाग. जुना निकाल नव्या स्तरांमध्ये आपोआप रूपांतरित केला जात नाही. ३–५ ची जुनी combined grade grouping जशीच्या तशी ठेवली आहे.
+
+नवीन विभाग: विद्यार्थी यादी, प्रत्येक स्तर साध्य/असाध्य/बाकी, शिक्षक शेरा, पुनर्पडताळणी इतिहास, CSV (प्रत्येक स्तर), HTML अहवाल, गट आराखडा, वैयक्तिक आराखडा, पालक शेअर, कृती checklist, मूळ PDF व ८ offline पानांचे प्रतिरूप, JSON backup. PDF मध्ये नमुना प्रश्न/पास टक्केवारी नाही; ॲपमधील नमुना कृती स्वतंत्र आहेत. अधिकृत नोंद NIPUN Maharashtra (SCERTM) मध्येच करा. UDISE+ किंवा SCERT API जोडलेली नाही; फोन नंबर घेतले जात नाहीत.
+
+## ५. Privacy आणि प्रकाशन
+
+`docs/privacy.html` आणि `www/privacy.html` मध्ये प्रत्यक्ष developer संपर्क नाव/ईमेल भरा. `admob.config.json` मधील `dev`, `mail` देखील अपडेट करा. GitHub Pages → main /docs प्रकाशित करा; privacy URL Play Console मध्ये द्या. Data Safety SDK disclosures प्रत्यक्ष SDK आवृत्ती व configuration अनुसार भरा; Ads: Yes (enabled असल्यास). User data export/cache/backup सुरक्षित ठेवा. Play Console target audience, content rating, policy व app icon प्रत्यक्ष तपासा. सध्या custom launcher icon दिलेला नाही; Capacitor generated icon बदलणे प्रकाशनापूर्वी आवश्यक आहे.
+
+## ६. चाचणी
+
+`npm test` — ९५ स्तर, JS syntax, storage keys, AdMob config format, reference files. Browser preview: `www/index.html` local server वर. Android SDK/Gradle/npm network नसल्यामुळे वितरणाच्या वेळी APK/AAB compile किंवा native ads चाचणी शक्य नव्हती. GitHub build चालवून आणि फोनवर install करून smoke checklist (`AUDIT-MR.md`) पूर्ण करा. `npm run prepare:android` Android directory तयार/सिंक करते. Android native build ची हमी नाही; build logs वापरून उर्वरित dependency issues तपासा.
+
+Official references: https://capacitorjs.com/docs/v8/android/setting-target-sdk ; https://github.com/capacitor-community/admob ; https://github.com/capacitor-community/admob/blob/main/docs/consent.md ; https://support.google.com/admob/answer/6201362
