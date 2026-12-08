@@ -1,8 +1,9 @@
 {
   "testing": true,
-  "appId": "ca-app-pub-3940256099942544~3347511713",
-  "banner": "ca-app-pub-3940256099942544/6300978111",
-  "reward": "ca-app-pub-3940256099942544/5224354917",
+  "appId": "ca-app-pub-7565304410474670~4956861821",
+  "banner": "ca-app-pub-7565304410474670/8632382957",
+  "reward": "ca-app-pub-7565304410474670/6913328364",
+  "inter": "ca-app-pub-7565304410474670/2212820979",
   "pkg": "com.yourname.mahanipun",
   "dev": "तुमचे / संस्थेचे नाव",
   "mail": "you@example.com"
