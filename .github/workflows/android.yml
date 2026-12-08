@@ -1,46 +1,251 @@
-name: Android Build
-on:
+name: Mahanipun ZIP to APK
+'on':
   push:
     branches: [main]
+    paths: ['Mahanipun-update.zip']
   workflow_dispatch:
+
+# Only one ZIP update at a time. A newer commit is never overwritten.
+concurrency:
+  group: mahanipun-zip-main
+  cancel-in-progress: false
+permissions:
+  contents: read
+
 jobs:
   build:
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
-      KS: ${{ secrets.KEYSTORE_BASE64 }}
+      VERSION_CODE_BASE: ${{ vars.VERSION_CODE_BASE || '10000' }}
+      HAS_SIGNING: ${{ secrets.KEYSTORE_BASE64 != '' }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate ZIP and protect application identity
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, re, stat, zipfile
+          from pathlib import Path, PurePosixPath
+
+          archive = Path('Mahanipun-update.zip')
+          if not archive.is_file():
+              raise SystemExit('Upload Mahanipun-update.zip at repository root first.')
+          root_files = {'package.json', 'package-lock.json', 'capacitor.config.json', 'admob.config.json', 'index.html', '.gitignore', 'README.md', 'AUDIT-MR.md'}
+          dirs = {'www', 'docs', 'scripts', 'tests'}
+          required = {'package.json', 'capacitor.config.json', 'admob.config.json', 'index.html', '.gitignore', 'www/index.html', 'scripts/prep.js', 'tests/check.js'}
+          source = Path('validated-source')
+          if source.exists():
+              raise SystemExit('Unexpected existing validated-source directory')
+          source.mkdir()
+          with zipfile.ZipFile(archive) as z:
+              entries = z.infolist()
+              if len(entries) > 3000 or sum(i.file_size for i in entries) > 150 * 1024**2:
+                  raise SystemExit('ZIP exceeds safe file count or extracted size')
+              files = []
+              for i in entries:
+                  raw = i.filename.rstrip('/')
+                  p = PurePosixPath(raw)
+                  mode = stat.S_IFMT(i.external_attr >> 16)
+                  if (not raw or '\\' in raw or ':' in raw or any(ord(c)<32 for c in raw)
+                      or p.is_absolute() or any(k in ('', '.', '..') for k in raw.split('/'))
+                      or mode not in (0, stat.S_IFREG, stat.S_IFDIR) or i.flag_bits & 1):
+                      raise SystemExit(f'Unsafe ZIP entry: {raw!r}')
+                  if not i.is_dir():
+                      files.append((i, p.parts))
+              # Accept either a flat ZIP or a single GitHub-style wrapper directory.
+              names = {parts for _, parts in files}
+              prefixes = {parts[0] for _, parts in files}
+              strip = int(('package.json',) not in names and len(prefixes) == 1)
+              seen = set()
+              for i, parts in files:
+                  parts = parts[strip:]
+                  name = '/'.join(parts)
+                  # Never replace the installed workflow through an uploaded ZIP.
+                  if name == '.github/workflows/android.yml':
+                      continue
+                  if not parts or not ((len(parts)==1 and name in root_files) or
+                      (len(parts)>1 and parts[0] in dirs and all(not p.startswith('.') for p in parts[1:]))):
+                      raise SystemExit(f'Unexpected source file: {name!r}')
+                  key = name.casefold()
+                  if key in seen:
+                      raise SystemExit(f'Duplicate file: {name}')
+                  seen.add(key)
+                  if Path(name).suffix.lower() in {'.keystore', '.jks', '.apk', '.aab', '.pem', '.p12', '.pfx', '.key'}:
+                      raise SystemExit(f'Forbidden file type: {name}')
+                  dest = source.joinpath(*parts)
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  dest.write_bytes(z.read(i))
+          missing = sorted(p for p in required if not (source/p).is_file())
+          if missing:
+              raise SystemExit('Missing source files: ' + ', '.join(missing))
+          def read(p): return json.loads(Path(p).read_text(encoding='utf-8'))
+          newcap = read(source/'capacitor.config.json')
+          newad = read(source/'admob.config.json')
+          pkg = read(source/'package.json')
+          oldcap = read('capacitor.config.json') if Path('capacitor.config.json').is_file() else {'appId':'com.yourname.mahanipun'}
+          oldad = read('admob.config.json') if Path('admob.config.json').is_file() else {
+              'appId':'ca-app-pub-7565304410474670~4956861821',
+              'banner':'ca-app-pub-7565304410474670/8632382957',
+              'reward':'ca-app-pub-7565304410474670/6913328364',
+              'inter':'ca-app-pub-7565304410474670/2212820979',
+              'pkg':'com.yourname.mahanipun'}
+          if newcap.get('appId') != oldcap.get('appId') or newcap.get('webDir') != 'www' or newad.get('pkg') != newcap.get('appId'):
+              raise SystemExit('Package ID / webDir changed; refusing to import')
+          for k in ('appId','banner','reward','inter','pkg'):
+              if newad.get(k) != oldad.get(k):
+                  raise SystemExit(f'AdMob identity changed: {k}')
+          if not re.fullmatch(r'ca-app-pub-\d{16}~\d{10}', newad['appId']):
+              raise SystemExit('Invalid AdMob App ID')
+          units = [newad[k] for k in ('banner','reward','inter')]
+          if len(set(units)) != 3 or any(not re.fullmatch(r'ca-app-pub-\d{16}/\d{10}', u) or u.split('/')[0] != newad['appId'].split('~')[0] for u in units):
+              raise SystemExit('Invalid AdMob unit IDs')
+          if type(newad.get('testing')) is not bool or not re.fullmatch(r'\d+\.\d+\.\d+', pkg.get('version','')):
+              raise SystemExit('Invalid ad testing flag or app version')
+          # Snapshot pristine source BEFORE running any project scripts.
+          with zipfile.ZipFile('validated-source.zip','w',zipfile.ZIP_DEFLATED) as out:
+              for p in sorted(source.rglob('*')):
+                  if p.is_file(): out.write(p,p.relative_to(source).as_posix())
+          print(f"Validated {len(seen)} source files; app version {pkg['version']}; package and AdMob IDs preserved.")
+          PY
+      - uses: actions/upload-artifact@v4
+        with:
+          name: validated-source
+          path: validated-source.zip
+          if-no-files-found: error
+          retention-days: 7
       - uses: actions/setup-node@v4
-        with: { node-version: 22 }
+        with:
+          node-version: 22
       - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: 21 }
-      - run: npm install --legacy-peer-deps
-      - run: npm run prepare:android
-      - name: Debug APK (टेस्टिंगसाठी)
-        working-directory: android
-        run: ./gradlew assembleDebug
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: android-actions/setup-android@v3
+      - name: Install Android SDK 36
+        run: sdkmanager 'platforms;android-36' 'build-tools;36.0.0'
+      - name: Install dependencies
+        working-directory: validated-source
+        run: |
+          if [ -f package-lock.json ]; then npm ci; else npm install; fi
+      - name: Static tests
+        working-directory: validated-source
+        run: npm test
+      - name: Prepare debug build (test ads only)
+        working-directory: validated-source
+        env:
+          ENABLE_LIVE_ADS: 'false'
+        run: npm run prepare:android
+      - name: Build debug APK
+        working-directory: validated-source/android
+        run: bash ./gradlew --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: debug-apk
-          path: android/app/build/outputs/apk/debug/app-debug.apk
-      - name: Release APK + AAB बनवा
-        if: env.KS != ''
-        working-directory: android
-        run: ./gradlew assembleRelease bundleRelease
-      - name: Sign
-        if: env.KS != ''
+          path: validated-source/android/app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error
+      - name: Prepare release assets
+        if: env.HAS_SIGNING == 'true'
+        working-directory: validated-source
+        env:
+          ENABLE_LIVE_ADS: ${{ vars.ENABLE_LIVE_ADS || 'false' }}
+        run: npm run prepare:android
+      - name: Build release APK and AAB
+        if: env.HAS_SIGNING == 'true'
+        working-directory: validated-source/android
+        run: bash ./gradlew --no-daemon assembleRelease bundleRelease
+      - name: Sign and verify release
+        if: env.HAS_SIGNING == 'true'
+        working-directory: validated-source
+        env:
+          KS: ${{ secrets.KEYSTORE_BASE64 }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          echo "$KS" | base64 -d > release.keystore
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          set -euo pipefail
+          : "${KEY_ALIAS:?missing KEY_ALIAS}" "${KEYSTORE_PASSWORD:?missing KEYSTORE_PASSWORD}" "${KEY_PASSWORD:?missing KEY_PASSWORD}"
+          trap 'rm -f "$RUNNER_TEMP/mahanipun-release.keystore" aligned.apk' EXIT
+          printf '%s' "$KS" | base64 -d > "$RUNNER_TEMP/mahanipun-release.keystore"
+          BT="$ANDROID_HOME/build-tools/36.0.0"
           A=android/app/build/outputs
-          $BT/zipalign -p 4 $A/apk/release/app-release-unsigned.apk aligned.apk
-          $BT/apksigner sign --ks release.keystore --ks-key-alias "${{ secrets.KEY_ALIAS }}" --ks-pass pass:"${{ secrets.KEYSTORE_PASSWORD }}" --key-pass pass:"${{ secrets.KEY_PASSWORD }}" --out app-release.apk aligned.apk
-          jarsigner -keystore release.keystore -storepass "${{ secrets.KEYSTORE_PASSWORD }}" -keypass "${{ secrets.KEY_PASSWORD }}" $A/bundle/release/app-release.aab "${{ secrets.KEY_ALIAS }}"
-          cp $A/bundle/release/app-release.aab app-release.aab
+          "$BT/zipalign" -P 16 -f -v 4 "$A/apk/release/app-release-unsigned.apk" aligned.apk
+          "$BT/apksigner" sign --ks "$RUNNER_TEMP/mahanipun-release.keystore" --ks-key-alias "$KEY_ALIAS" --ks-pass env:KEYSTORE_PASSWORD --key-pass env:KEY_PASSWORD --out app-release.apk aligned.apk
+          "$BT/apksigner" verify --verbose app-release.apk
+          "$BT/zipalign" -c -P 16 -v 4 app-release.apk
+          jarsigner -keystore "$RUNNER_TEMP/mahanipun-release.keystore" -storepass:env KEYSTORE_PASSWORD -keypass:env KEY_PASSWORD "$A/bundle/release/app-release.aab" "$KEY_ALIAS"
+          jarsigner -verify "$A/bundle/release/app-release.aab"
+          cp "$A/bundle/release/app-release.aab" app-release.aab
       - uses: actions/upload-artifact@v4
-        if: env.KS != ''
+        if: env.HAS_SIGNING == 'true'
         with:
           name: release-signed
           path: |
-            app-release.apk
-            app-release.aab
+            validated-source/app-release.apk
+            validated-source/app-release.aab
+          if-no-files-found: error
+      - name: Build summary
+        if: always()
+        run: |
+          echo '### Mahanipun ZIP build' >> "$GITHUB_STEP_SUMMARY"
+          echo 'See debug-apk and, when signing is configured, release-signed artifacts.' >> "$GITHUB_STEP_SUMMARY"
+          echo 'Source is committed only when all requested builds succeed.' >> "$GITHUB_STEP_SUMMARY"
+
+  commit-source:
+    needs: build
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: validated-source
+          path: ${{ runner.temp }}/mahanipun-import
+      - name: Commit validated source after successful build
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch origin main
+          if [ "$(git rev-parse origin/main)" != "$GITHUB_SHA" ]; then
+            echo 'main changed during build. No source overwritten. Run workflow on latest main.' >&2
+            exit 1
+          fi
+          python3 - <<'PY'
+          import os, shutil, zipfile
+          from pathlib import Path, PurePosixPath
+          roots = {'package.json','package-lock.json','capacitor.config.json','admob.config.json','index.html','.gitignore','README.md','AUDIT-MR.md'}
+          dirs = {'www','docs','scripts','tests'}
+          archive = Path(os.environ['RUNNER_TEMP'])/'mahanipun-import'/'validated-source.zip'
+          # Recheck paths in the pristine build artifact before writing to checkout.
+          with zipfile.ZipFile(archive) as z:
+              for i in z.infolist():
+                  p = PurePosixPath(i.filename)
+                  if i.is_dir() or p.is_absolute() or '\\' in i.filename or any(x in ('','.','..') for x in i.filename.split('/')) or not ((len(p.parts)==1 and i.filename in roots) or (len(p.parts)>1 and p.parts[0] in dirs and all(not x.startswith('.') for x in p.parts[1:]))):
+                      raise SystemExit('Invalid validated source artifact')
+              # Replace managed project paths only; leave workflow, ZIP, and unrelated repository files alone.
+              for name in sorted(roots|dirs):
+                  p=Path(name)
+                  if p.is_symlink() or p.is_file(): p.unlink()
+                  elif p.is_dir(): shutil.rmtree(p)
+              for i in z.infolist():
+                  p=Path(i.filename)
+                  p.parent.mkdir(parents=True,exist_ok=True)
+                  p.write_bytes(z.read(i))
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -A
+          if git diff --cached --quiet; then
+            echo 'Source already up to date.' >> "$GITHUB_STEP_SUMMARY"
+          else
+            git commit -m "Mahanipun: import tested ZIP (run $GITHUB_RUN_NUMBER)"
+            git push origin HEAD:refs/heads/main
+            echo 'Validated source committed to main. Previous source is retained in Git history.' >> "$GITHUB_STEP_SUMMARY"
+          fi
