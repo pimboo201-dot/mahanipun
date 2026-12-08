@@ -15,6 +15,7 @@ const gf = "android/app/build.gradle";
 let g = fs.readFileSync(gf, "utf8");
 const vc = process.env.GITHUB_RUN_NUMBER || "1";
 g = g.replace(/versionCode\s+\d+/, "versionCode " + vc);
+g = g.replace(/versionName\s+"[^"]*"/, `versionName "${require("../package.json").version}"`);
 fs.writeFileSync(gf, g);
 run("npx cap sync android");
 console.log("तयार ✔  testing=" + cfg.testing + "  versionCode=" + vc);
