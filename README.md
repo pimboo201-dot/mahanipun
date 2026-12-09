@@ -1,4 +1,11 @@
-# महानिपुण 3.0 — जुने + नवीन अभियान
+# महानिपुण 3.1.0 — जुने + नवीन अभियान
+
+### 3.1.0 अपडेट — प्रत्यक्ष स्तरनिहाय परीक्षा
+- जोडपत्र १ मधील ९५ स्वतंत्र अध्ययन स्तरांसाठी प्रत्येकी ४ शिक्षकनिर्मित नमुना प्रश्न/कृती व उत्तर/निरीक्षण निकष (३८०). इ. ३–५ साठी समान अधिकृत स्तर व प्रश्नसंच.
+- शिक्षक प्रत्येक प्रश्नासाठी बरोबर/चूक नोंदवतात. चारही नोंदी आवश्यक. ३/४ (default) किंवा ४/४ हा शिक्षकाने निवडलेला सहाय्यक निकष; शासनाने निश्चित केलेला पास नियम नाही.
+- निकाल तत्काळ जतन; साध्य झाल्यास पुढचा स्तर; असाध्य असल्यास पुनर्परीक्षा; पूर्वीची साध्य नोंद व इतिहास जतन. जुना storage key कायम.
+- AdMob: मूळ IDs कायम, अधिक शिक्षक स्क्रीनवर banner, Settings मध्ये जाहिरात स्थिती तपासणी. Debug मध्ये test ads; signed release मध्ये variable opt-in असल्यास live requests. जाहिरातींची उपलब्धता SDK consent, नेटवर्क व AdMob खात्यावर अवलंबून.
+- GitHub वर आधीपासून automatic ZIP workflow असल्यास फक्त Mahanipun-update.zip root मध्ये replace करून commit करा. प्रत्यक्ष Android compile आणि Native AdMob delivery अद्याप सत्यापित नाही.
 
 शिक्षकांसाठी स्वतंत्र offline सहाय्यक ॲप. SCERTM चे अधिकृत ॲप नाही. २०२६–२७ पत्राच्या जोडपत्र १ मधील ९५ स्तर-नोंदी आणि जुन्या प्रश्नसंचांसाठी स्वतंत्र विभाग. इयत्ता ३/४/५ साठी समान स्तर असून विद्यार्थी याद्या स्वतंत्र.
 
@@ -20,9 +27,9 @@ Settings → Secrets and variables → Actions → Secrets:
 
 ## ३. AdMob — test आणि live
 
-मूळ app ID, banner, interstitial, rewarded unit ID जसेच्या तसे `admob.config.json` मध्ये आहेत. सर्वांची format/publisher prefix तपासली; AdMob console मधील खरा ad type, association, approval तपासलेला नाही. `testing:true` default. Debug APK साठी नेहमी Google demo IDs. Live release साठीच `testing:false` करा आणि GitHub repository variable `ENABLE_LIVE_ADS=true` द्या. दोन्ही आवश्यक. खऱ्या जाहिरातींवर स्वतः क्लिक करू नका.
+मूळ app ID, banner, interstitial, rewarded unit ID जसेच्या तसे `admob.config.json` मध्ये आहेत. सर्वांची format/publisher prefix तपासली; AdMob console मधील खरा ad type, association, approval तपासलेला नाही. 3.1 मध्ये `testing:false` सेट केले आहे. Debug APK साठी नेहमी Google demo IDs. Signed release मध्ये Live जाहिरातींसाठी GitHub repository variable `ENABLE_LIVE_ADS=true` आवश्यक. खऱ्या जाहिरातींवर स्वतः क्लिक करू नका.
 
-- Banner: नवीन पत्र व स्तर स्क्रीन आणि जुन्या About स्क्रीनवरच; पडताळणी, विद्यार्थी नोंद, निकाल, बॅकअप, reports, सुरुवात निवड स्क्रीनवर नाही.
+- Banner: नवीन पत्र व स्तर, अहवाल व सेटिंग्ज; जुने अहवाल व About. पडताळणी, विद्यार्थी नोंद, निकाल आणि सुरुवात निवड स्क्रीनवर नाही.
 - Interstitial: जतन केलेल्या निकालातून बाहेर पडल्यावरच; तीन नैसर्गिक breaks आणि किमान ३ मिनिटांचे अंतर. Ad उपलब्ध नसल्यास मूळ काम सुरूच राहते.
 - Rewarded: नवीन विभागात शिक्षकांसाठी ऐच्छिक अतिरिक्त कल्पना. नियमित सराव, प्रश्न, विद्यार्थी निकाल किंवा स्तरासाठी जाहिरात आवश्यक नाही. जुन्या +२ गुण आणि gated worksheet काढले. जुने जतन गुण बदलले नाहीत.
 - UMP: `canRequestAds` सत्य नसल्यास ads load नाही. Privacy पर्याय SDK ने आवश्यक दर्शवल्यास सेटिंग्जमध्ये. Consent errors fail closed. Native callbacks/AdMob fill प्रत्यक्ष Android वर तपासणे आवश्यक.

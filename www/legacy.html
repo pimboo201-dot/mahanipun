@@ -145,7 +145,7 @@ const S=[];if(ac)L.forEach(x=>S.push(ca(x)));else for(let z=0;z<L.length;z+=5)S.
 if(d.q&&d.q[i]&&S.length)S[0]=d.q[i];return C[id]=S}
 const CAP=window.Capacitor,NAT=!!(CAP&&CAP.isNativePlatform&&CAP.isNativePlatform()),AC=window.ADCFG||{};
 const adb=()=>"";
-function adSync(){MahaAds.banner(v.p==='more'&&v.m==='about')}
+function adSync(){MahaAds.banner(v.p==='rep'||(v.p==='more'&&v.m==='about'))}
 function adInit(){MahaAds.init()}
 function rwLoad(){} function isLoad(){}
 async function switchMode(){if(v.p==='test'&&!confirm('पडताळणी सोडायची?'))return;if(await MahaAds.leave())location.href='index.html';else alert('जाहिरात बंद करता आली नाही. पुन्हा प्रयत्न करा.')}
